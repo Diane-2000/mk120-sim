@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>DLM2601-MK120 V1.1 — 3D 产品交互与固件仿真器</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -79,8 +79,15 @@
       </div>
     </main>
 
+    <!-- 手机端底部按键与视角操作区（桌面端隐藏，移动端由脚本动态收纳快捷键盘与底栏） -->
+    <div id="mobile-dock" class="mobile-dock"></div>
+
     <!-- 右侧工程仿真面板 -->
     <aside id="side-panel">
+      <div class="mobile-panel-header">
+        <span class="mobile-panel-title">工程仿真面板</span>
+        <button class="btn mobile-panel-close" id="btn-mobile-panel-close">收起</button>
+      </div>
       <div class="panel-scroll">
         <!-- 1. 虚拟时钟与加速倍率 -->
         <section class="card">

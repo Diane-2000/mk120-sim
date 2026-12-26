@@ -233,12 +233,64 @@
       btnXray.classList.toggle('active', next);
     });
 
+    const appRoot = document.getElementById('app');
+    const viewportWrap = document.getElementById('viewport-wrap');
+    const tftMirrorCard = document.querySelector('.tft-mirror-card');
+    const quickPadEl = document.querySelector('.quick-pad');
+    const bottomBarEl = document.querySelector('.hud-bottom-bar');
+    const mobileDockEl = document.getElementById('mobile-dock');
+    const hudHintEl = document.getElementById('hud-hint');
     const sidePanel = document.getElementById('side-panel');
     const btnPanel = document.getElementById('btn-toggle-panel');
-    btnPanel.addEventListener('click', () => {
-      const collapsed = sidePanel.classList.toggle('collapsed');
+    const btnMobilePanelClose = document.getElementById('btn-mobile-panel-close');
+    const mobileMql = window.matchMedia('(max-width: 900px)');
+    let lastIsMobile = null;
+
+    function setPanelCollapsed(collapsed) {
+      sidePanel.classList.toggle('collapsed', collapsed);
       btnPanel.textContent = collapsed ? '展开面板' : '收起面板';
+      appRoot.classList.toggle('mobile-panel-open', mobileMql.matches && !collapsed);
+      requestAnimationFrame(() => scene3d._onResize());
       setTimeout(() => scene3d._onResize(), 220);
+    }
+
+    function syncResponsiveLayout() {
+      const isMobile = mobileMql.matches;
+      if (isMobile === lastIsMobile) {
+        scene3d._onResize();
+        return;
+      }
+      lastIsMobile = isMobile;
+      if (isMobile) {
+        if (mobileDockEl && quickPadEl && bottomBarEl) {
+          mobileDockEl.appendChild(quickPadEl);
+          mobileDockEl.appendChild(bottomBarEl);
+        }
+        if (hudHintEl) hudHintEl.textContent = '单指旋转 · 双指缩放/平移\n长按 S1 2 秒开机';
+        // 手机端默认收起工程面板，先展示 3D 视口 + 底部 4×4 大按键操作区
+        setPanelCollapsed(true);
+      } else {
+        if (tftMirrorCard && quickPadEl) tftMirrorCard.appendChild(quickPadEl);
+        if (viewportWrap && bottomBarEl) viewportWrap.appendChild(bottomBarEl);
+        if (hudHintEl) hudHintEl.textContent = '左键旋转 · 右键平移 · 滚轮缩放 · 直接点击 3D 手控器按键操作（长按 S1 2 秒开机）';
+        setPanelCollapsed(false);
+      }
+    }
+
+    btnPanel.addEventListener('click', () => {
+      setPanelCollapsed(!sidePanel.classList.contains('collapsed'));
+    });
+    if (btnMobilePanelClose) {
+      btnMobilePanelClose.addEventListener('click', () => setPanelCollapsed(true));
+    }
+    if (mobileMql.addEventListener) mobileMql.addEventListener('change', syncResponsiveLayout);
+    else if (mobileMql.addListener) mobileMql.addListener(syncResponsiveLayout);
+    window.addEventListener('orientationchange', () => setTimeout(() => scene3d._onResize(), 160));
+    syncResponsiveLayout();
+
+    // 防止移动端长按快捷按钮时弹出系统右键菜单
+    document.querySelectorAll('.qbtn, .bar-btn').forEach(el => {
+      el.addEventListener('contextmenu', (e) => e.preventDefault());
     });
 
     // 虚拟时间与倍率控制

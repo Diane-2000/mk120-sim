@@ -1213,6 +1213,10 @@
       let dragging = false;
       let dragButton = 0;
       let lastX = 0, lastY = 0;
+      const activePointers = new Map();
+      let pinchLastDist = 0;
+      let pinchLastMidX = 0;
+      let pinchLastMidY = 0;
 
       const updatePointer = (e) => {
         const rect = this.canvas.getBoundingClientRect();
@@ -1226,11 +1230,42 @@
         return hits.length > 0 ? hits[0].object : null;
       };
 
+      const getPinchMetrics = () => {
+        const pts = Array.from(activePointers.values());
+        const dx = pts[1].x - pts[0].x;
+        const dy = pts[1].y - pts[0].y;
+        return {
+          dist: Math.hypot(dx, dy) || 1,
+          midX: (pts[0].x + pts[1].x) * 0.5,
+          midY: (pts[0].y + pts[1].y) * 0.5
+        };
+      };
+
       this.canvas.addEventListener('contextmenu', e => e.preventDefault());
 
       this.canvas.addEventListener('pointerdown', (e) => {
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        try { this.canvas.setPointerCapture(e.pointerId); } catch (_) {}
+
+        // 双指触控进入缩放 + 平移模式
+        if (activePointers.size === 2) {
+          if (this.pressedKey) {
+            this.setButtonVisualPressed(this.pressedKey, false);
+            const k = this.pressedKey;
+            this.pressedKey = null;
+            this.onKeyUp(k);
+          }
+          dragging = false;
+          const m = getPinchMetrics();
+          pinchLastDist = m.dist;
+          pinchLastMidX = m.midX;
+          pinchLastMidY = m.midY;
+          return;
+        }
+        if (activePointers.size > 2) return;
+
         updatePointer(e);
-        if (e.button === 0) {
+        if (e.button === 0 || e.pointerType === 'touch') {
           const hit = hitButton();
           if (hit) {
             this.pressedKey = hit.userData.keyName;
@@ -1253,13 +1288,37 @@
       });
 
       window.addEventListener('pointermove', (e) => {
+        if (activePointers.has(e.pointerId)) {
+          activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        }
+
+        // 双指缩放 + 双指平移（手机触控）
+        if (activePointers.size >= 2) {
+          const m = getPinchMetrics();
+          if (pinchLastDist > 0) {
+            const scale = pinchLastDist / m.dist;
+            this.cam.goalRadius = Math.max(3.0, Math.min(16.0, this.cam.goalRadius * scale));
+            const dx = m.midX - pinchLastMidX;
+            const dy = m.midY - pinchLastMidY;
+            const panScale = this.cam.radius * 0.0018;
+            const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrix, 0);
+            const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrix, 1);
+            this.cam.goalTarget.addScaledVector(right, -dx * panScale);
+            this.cam.goalTarget.addScaledVector(up, dy * panScale);
+          }
+          pinchLastDist = m.dist;
+          pinchLastMidX = m.midX;
+          pinchLastMidY = m.midY;
+          return;
+        }
+
         updatePointer(e);
         if (dragging) {
           const dx = e.clientX - lastX;
           const dy = e.clientY - lastY;
           lastX = e.clientX;
           lastY = e.clientY;
-          if (dragButton === 0) {
+          if (dragButton === 0 || e.pointerType === 'touch') {
             this.cam.goalTheta -= dx * 0.007;
             this.cam.goalPhi = Math.max(0.25, Math.min(Math.PI - 0.28, this.cam.goalPhi - dy * 0.007));
           } else if (dragButton === 2) {
@@ -1271,20 +1330,38 @@
           }
           return;
         }
-        const hit = hitButton();
-        if (this.hoveredMesh !== hit) {
-          if (this.hoveredMesh) this.hoveredMesh.userData.topMat.emissive.setHex(0x000000);
-          this.hoveredMesh = hit;
-          if (this.hoveredMesh) {
-            this.hoveredMesh.userData.topMat.emissive.setHex(0x223344);
-            this.canvas.style.cursor = 'pointer';
-          } else {
-            this.canvas.style.cursor = 'grab';
+        if (e.pointerType === 'mouse') {
+          const hit = hitButton();
+          if (this.hoveredMesh !== hit) {
+            if (this.hoveredMesh) this.hoveredMesh.userData.topMat.emissive.setHex(0x000000);
+            this.hoveredMesh = hit;
+            if (this.hoveredMesh) {
+              this.hoveredMesh.userData.topMat.emissive.setHex(0x223344);
+              this.canvas.style.cursor = 'pointer';
+            } else {
+              this.canvas.style.cursor = 'grab';
+            }
           }
         }
       });
 
-      const releasePointer = () => {
+      const releasePointer = (e) => {
+        if (e && e.pointerId !== undefined) {
+          activePointers.delete(e.pointerId);
+        } else {
+          activePointers.clear();
+        }
+        if (activePointers.size === 1) {
+          // 双指抬起一指时平滑续接单指旋转，防止画面跳动
+          const rem = Array.from(activePointers.values())[0];
+          lastX = rem.x;
+          lastY = rem.y;
+          dragButton = 0;
+          dragging = true;
+          pinchLastDist = 0;
+          return;
+        }
+        pinchLastDist = 0;
         if (this.pressedKey) {
           this.setButtonVisualPressed(this.pressedKey, false);
           const k = this.pressedKey;
@@ -1295,7 +1372,7 @@
       };
       window.addEventListener('pointerup', releasePointer);
       window.addEventListener('pointercancel', releasePointer);
-      window.addEventListener('blur', releasePointer);
+      window.addEventListener('blur', () => releasePointer(null));
 
       this.canvas.addEventListener('wheel', (e) => {
         e.preventDefault();
@@ -1441,7 +1518,17 @@
       if (!parent) return;
       const w = parent.clientWidth || 800;
       const h = parent.clientHeight || 600;
-      this.camera.aspect = w / h;
+      const aspect = w / h;
+      this.camera.aspect = aspect;
+      // 竖屏手机端自动补偿垂直视场角，确保面罩与手控器完整同框不被左右裁切
+      if (aspect < 1.25) {
+        const baseTan = Math.tan((38 * Math.PI / 180) * 0.5);
+        const effAspect = Math.max(aspect, 0.62);
+        const newFov = (2 * Math.atan(baseTan * (1.25 / effAspect)) * 180) / Math.PI;
+        this.camera.fov = Math.min(56, Math.max(38, newFov));
+      } else {
+        this.camera.fov = 38;
+      }
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(w, h, false);
     }

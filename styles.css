@@ -3,6 +3,14 @@
   margin: 0;
   padding: 0;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+input, select, textarea {
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 :root {
@@ -47,6 +55,7 @@ html, body {
   width: 100%;
   height: 100%;
   cursor: grab;
+  touch-action: none;
 }
 
 #three-canvas:active {
@@ -685,3 +694,370 @@ input[type="range"] {
 .log-warn { color: #fbbf24; }
 .log-err { color: #f87171; }
 .log-ok { color: #4ade80; }
+
+/* 手机端专属容器（桌面端完全隐藏） */
+.mobile-dock,
+.mobile-panel-header {
+  display: none;
+}
+
+/* ==================== 手机端 / 窄屏响应式适配 (≤ 900px) ==================== */
+@media (max-width: 900px) {
+  html, body {
+    height: 100%;
+    height: 100dvh;
+    overscroll-behavior: none;
+  }
+
+  #app {
+    flex-direction: column;
+    height: 100%;
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  /* 3D 主视口：默认收起面板时占据上方主要空间，展开面板时平滑收窄至上部 */
+  #viewport-wrap {
+    flex: 1 1 auto;
+    width: 100%;
+    height: auto;
+    min-height: 220px;
+    transition: flex-basis 0.2s ease, height 0.2s ease;
+  }
+
+  #app.mobile-panel-open #viewport-wrap {
+    flex: 0 0 36dvh;
+    min-height: 200px;
+    max-height: 310px;
+  }
+
+  /* 左上 HUD：紧凑贴边，不遮挡中心 3D 面罩与手控器 */
+  .hud-top-left {
+    top: max(10px, env(safe-area-inset-top));
+    left: 12px;
+    right: 118px;
+    gap: 6px;
+  }
+
+  .brand-row {
+    padding: 6px 10px;
+    gap: 8px;
+    border-radius: 9px;
+  }
+
+  .brand-sub {
+    display: none;
+  }
+
+  .brand-title {
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .hud-chips {
+    gap: 5px;
+  }
+
+  .chip {
+    padding: 3px 8px;
+    font-size: 11.5px;
+    border-radius: 6px;
+  }
+
+  .hud-hint {
+    font-size: 11px;
+    line-height: 1.45;
+    white-space: pre-line;
+    margin-top: 2px;
+  }
+
+  /* 展开工程面板时隐藏品牌条与操作提示，为 3D 视口留足空间 */
+  #app.mobile-panel-open .brand-row,
+  #app.mobile-panel-open .hud-hint {
+    display: none;
+  }
+
+  /* 右上悬浮圆形 TFT 同步镜（去掉卡片外框与标题，只保留纯净圆屏） */
+  .hud-top-right {
+    top: max(10px, env(safe-area-inset-top));
+    right: 12px;
+  }
+
+  .tft-mirror-card {
+    background: transparent;
+    backdrop-filter: none;
+    border: none;
+    border-radius: 50%;
+    padding: 0;
+    width: auto;
+    gap: 0;
+  }
+
+  .tft-mirror-head {
+    display: none;
+  }
+
+  .tft-bezel {
+    width: 96px;
+    height: 96px;
+    padding: 2px;
+  }
+
+  #tft-mirror {
+    width: 92px;
+    height: 92px;
+  }
+
+  #app.mobile-panel-open .tft-bezel {
+    width: 78px;
+    height: 78px;
+  }
+
+  #app.mobile-panel-open #tft-mirror {
+    width: 74px;
+    height: 74px;
+  }
+
+  /* 手机端长按进度条悬浮于 3D 视口底部中央，紧贴按键区上方 */
+  .hold-indicator {
+    bottom: 12px;
+    min-width: 190px;
+    padding: 7px 14px;
+  }
+
+  /* 底部手机触控按键区（收起面板时显示，4×4 大按钮网格） */
+  .mobile-dock {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    flex-shrink: 0;
+    background: #0c0f15;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 10px 12px calc(12px + env(safe-area-inset-bottom));
+    z-index: 12;
+  }
+
+  #app.mobile-panel-open .mobile-dock {
+    display: none;
+  }
+
+  .mobile-dock .quick-pad {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+  }
+
+  .mobile-dock .qbtn {
+    padding: 12px 4px;
+    font-size: 14px;
+    font-weight: 700;
+    border-radius: 10px;
+    background: rgba(34, 42, 56, 0.94);
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    touch-action: manipulation;
+  }
+
+  .mobile-dock .qbtn-power {
+    background: rgba(21, 94, 48, 0.82);
+    border-color: rgba(34, 197, 94, 0.45);
+    color: #f8fafc;
+  }
+
+  .mobile-dock .qbtn-aging {
+    background: rgba(98, 56, 16, 0.82);
+    border-color: rgba(245, 158, 11, 0.42);
+    color: #fef3c7;
+    font-size: 13px;
+  }
+
+  .mobile-dock .hud-bottom-bar {
+    position: static;
+    transform: none;
+    left: auto;
+    bottom: auto;
+    max-width: none;
+    width: 100%;
+    background: transparent;
+    backdrop-filter: none;
+    border: none;
+    border-radius: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+  }
+
+  .mobile-dock .bar-group {
+    display: contents;
+  }
+
+  .mobile-dock .bar-sep,
+  .mobile-dock #btn-bar-aging {
+    display: none;
+  }
+
+  .mobile-dock .bar-btn {
+    padding: 10px 4px;
+    font-size: 12.5px;
+    font-weight: 600;
+    border-radius: 9px;
+    text-align: center;
+    background: rgba(26, 33, 46, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    touch-action: manipulation;
+  }
+
+  .mobile-dock .bar-btn.active {
+    background: rgba(14, 116, 144, 0.34);
+    border-color: rgba(56, 189, 248, 0.65);
+    color: #7dd3fc;
+  }
+
+  /* 底部展开的工程仿真面板 */
+  #side-panel {
+    width: 100%;
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 0;
+    border-left: none;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    display: flex;
+    flex-direction: column;
+    transition: none;
+  }
+
+  #side-panel.collapsed {
+    display: none;
+    width: 100%;
+    opacity: 1;
+  }
+
+  .mobile-panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    background: rgba(13, 17, 24, 0.96);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    flex-shrink: 0;
+  }
+
+  .mobile-panel-title {
+    font-size: 15px;
+    font-weight: 700;
+    color: #f8fafc;
+    letter-spacing: 0.3px;
+  }
+
+  .mobile-panel-close {
+    padding: 6px 14px;
+    font-size: 13px;
+    border-radius: 8px;
+    background: rgba(38, 48, 64, 0.9);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+  }
+
+  .panel-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 12px 12px calc(18px + env(safe-area-inset-bottom));
+    gap: 10px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .card {
+    border-radius: 12px;
+    padding: 12px;
+  }
+
+  .card-title {
+    font-size: 13.5px;
+    margin-bottom: 10px;
+  }
+
+  .panel-scroll .row {
+    flex-wrap: wrap;
+  }
+
+  .panel-scroll .card:first-child .row:first-of-type {
+    flex-wrap: nowrap;
+    gap: 5px;
+  }
+
+  .panel-scroll .card:first-child .row:first-of-type .btn {
+    flex: 1 1 auto;
+    padding: 8px 4px;
+    font-size: 12px;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  .btn {
+    padding: 8px 10px;
+    font-size: 12.5px;
+    border-radius: 8px;
+    touch-action: manipulation;
+  }
+
+  .btn.sm {
+    padding: 7px 10px;
+    font-size: 12px;
+  }
+
+  .speed-presets {
+    gap: 7px;
+    margin: 10px 0;
+  }
+
+  .spd-btn {
+    padding: 9px 0;
+    font-size: 12.5px;
+    border-radius: 8px;
+    touch-action: manipulation;
+  }
+
+  #speed-input {
+    width: 72px;
+    padding: 6px 8px;
+    font-size: 13px;
+    border-radius: 7px;
+  }
+
+  .kv {
+    padding: 7px 9px;
+    border-radius: 8px;
+  }
+
+  .kv strong {
+    font-size: 13px;
+  }
+
+  .event-log {
+    height: 165px;
+    font-size: 11.5px;
+  }
+}
+
+@media (max-width: 370px) {
+  .hud-top-left {
+    right: 98px;
+  }
+  .tft-bezel {
+    width: 82px;
+    height: 82px;
+  }
+  #tft-mirror {
+    width: 78px;
+    height: 78px;
+  }
+  .mobile-dock .qbtn {
+    padding: 10px 2px;
+    font-size: 13px;
+  }
+  .mobile-dock .bar-btn {
+    padding: 9px 2px;
+    font-size: 11.5px;
+  }
+}
