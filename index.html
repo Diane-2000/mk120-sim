@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DLM2601-MK120 V1.1 — 3D 产品交互与固件仿真器</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- 主 3D 视口 -->
+    <main id="viewport-wrap">
+      <canvas id="three-canvas"></canvas>
+
+      <!-- 左上角状态 HUD -->
+      <div class="hud-top-left">
+        <div class="brand-row">
+          <span class="brand-dot" id="hud-led-dot"></span>
+          <div>
+            <div class="brand-title">DLM2601-MK120 <span class="ver-tag">V1.1</span></div>
+            <div class="brand-sub">CMS80F2639 固件 1:1 实时 3D 仿真</div>
+          </div>
+        </div>
+        <div class="hud-chips">
+          <span class="chip state-chip" id="hud-state">ST_OFF · 关机</span>
+          <span class="chip" id="hud-clock">00:00:00</span>
+          <span class="chip speed-chip" id="hud-speed">1×</span>
+          <span class="chip" id="hud-bat">BAT --%</span>
+        </div>
+        <div class="hud-hint" id="hud-hint">左键旋转 · 右键平移 · 滚轮缩放 · 直接点击 3D 手控器按键操作（长按 S1 2 秒开机）</div>
+      </div>
+
+      <!-- 右上角圆屏高清镜 + 快捷操作 -->
+      <div class="hud-top-right">
+        <div class="tft-mirror-card">
+          <div class="tft-mirror-head">
+            <span>160×160 · 6MHz</span>
+            <span class="tft-page-tag" id="hud-tft-page">OFF</span>
+          </div>
+          <div class="tft-bezel">
+            <canvas id="tft-mirror" width="160" height="160"></canvas>
+          </div>
+          <div class="quick-pad">
+            <button class="qbtn" data-key="460" title="S6 · 460nm 蓝光 (短按选中 / 长按2s取消)">460</button>
+            <button class="qbtn" data-key="630" title="S4 · 630nm 红光 (短按选中 / 长按2s取消)">630</button>
+            <button class="qbtn" data-key="590" title="S5 · 590nm 黄光 (短按选中 / 长按2s取消)">590</button>
+            <button class="qbtn qbtn-power" data-key="start" title="S1 · 启停/开关机 (长按2s开关机 / 短按启停)">S1</button>
+            <button class="qbtn" data-key="940" title="S7 · 940nm 近红外 (短按选中 / 长按2s取消)">940</button>
+            <button class="qbtn" data-key="time" title="S2 · 时间键 (6/10/15/20 min)">时间</button>
+            <button class="qbtn" data-key="brightness" title="S3 · 亮度键 (1/2/3档)">亮度</button>
+            <button class="qbtn qbtn-aging" id="btn-aging-combo" title="模拟 590+940 同时长按 5 秒进/出老化模式">老化5s</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 底部视角与硬件快捷条 -->
+      <div class="hud-bottom-bar">
+        <div class="bar-group">
+          <button class="bar-btn active" data-cam="overview">全景</button>
+          <button class="bar-btn" data-cam="mask_front">面罩正面</button>
+          <button class="bar-btn" data-cam="mask_back">面罩灯珠</button>
+          <button class="bar-btn" data-cam="controller">手控器特写</button>
+        </div>
+        <div class="bar-sep"></div>
+        <div class="bar-group">
+          <button class="bar-btn active" id="btn-toggle-lamp" title="顶部面罩 USB (Plug-DT)：运行中拔出自动暂停">拔面罩USB</button>
+          <button class="bar-btn" id="btn-toggle-usb" title="底部 Type-C 充电口">插 Type-C</button>
+          <button class="bar-btn" id="btn-bar-aging" title="按住 5 秒模拟 590+940 组合键进/出老化模式">老化模式(按住5s)</button>
+          <button class="bar-btn" id="btn-toggle-xray">透视外壳</button>
+        </div>
+        <div class="bar-sep"></div>
+        <button class="bar-btn" id="btn-toggle-panel">收起面板</button>
+      </div>
+
+      <!-- 长按进度条浮层 -->
+      <div id="hold-indicator" class="hold-indicator hidden">
+        <span id="hold-label">按住 S1...</span>
+        <div class="hold-track"><div id="hold-fill" class="hold-fill"></div></div>
+      </div>
+    </main>
+
+    <!-- 右侧工程仿真面板 -->
+    <aside id="side-panel">
+      <div class="panel-scroll">
+        <!-- 1. 虚拟时钟与加速倍率 -->
+        <section class="card">
+          <div class="card-title">
+            <span>虚拟时间引擎</span>
+            <span class="mono-val" id="panel-sim-time">00:00:00.0</span>
+          </div>
+          <div class="row gap-sm">
+            <button class="btn primary" id="btn-play-pause">暂停</button>
+            <button class="btn" id="btn-step-1s">+1s</button>
+            <button class="btn" id="btn-step-60s">+1m</button>
+            <button class="btn" id="btn-step-10m">+10m</button>
+            <button class="btn" id="btn-step-1d" title="模拟搁置 1 天（实测 STOP 10.2µA + 自放 125µA）">+1天</button>
+            <button class="btn" id="btn-step-30d" title="模拟搁置 30 天（约掉电 2.16%，可测长期搁置开机下修）">+30天</button>
+          </div>
+          <div class="speed-presets">
+            <button class="spd-btn active" data-speed="1">1×</button>
+            <button class="spd-btn" data-speed="5">5×</button>
+            <button class="spd-btn" data-speed="10">10×</button>
+            <button class="spd-btn" data-speed="60">60×</button>
+            <button class="spd-btn" data-speed="300">300×</button>
+            <button class="spd-btn" data-speed="1000">1000×</button>
+            <button class="spd-btn" data-speed="3600">3600×</button>
+          </div>
+          <div class="row gap-sm align-center">
+            <label class="small-lbl" for="speed-input">自定义倍率</label>
+            <input type="number" id="speed-input" min="0.1" max="10000" step="1" value="1" />
+            <span class="unit">×</span>
+            <input type="range" id="speed-slider" min="0" max="4" step="0.01" value="0" title="对数调节 1× ~ 10000×" />
+          </div>
+          <label class="check-row">
+            <input type="checkbox" id="chk-real-key-hold" checked />
+            <span>按键长按保持真实手感（不受加速倍率影响）</span>
+          </label>
+        </section>
+
+        <!-- 2. 电池与充放电物理模型 -->
+        <section class="card">
+          <div class="card-title">
+            <span>电源与电池模型 (1S2P 18650)</span>
+            <span class="badge" id="panel-chg-stage">未接电</span>
+          </div>
+          <div class="row gap-sm mt-6" style="margin-top:0;margin-bottom:8px;">
+            <button class="btn sm primary" id="btn-panel-lamp" style="flex:1;">拔掉面罩 USB (Plug-DT)</button>
+            <button class="btn sm" id="btn-panel-usb" style="flex:1;">插入 Type-C 充电</button>
+          </div>
+          <div class="kv-grid">
+            <div class="kv"><span>固件显示电量</span><strong id="val-fw-pct">--%</strong></div>
+            <div class="kv"><span>电芯真实 SOC</span><strong id="val-true-soc">68.0%</strong></div>
+            <div class="kv kv-editable" id="kv-vbat" title="点击直接调整电池端电压 (支持输入 mV 如 3824 或 V 如 3.82，调整后仍按真实物理模型动态变化)">
+              <span>电池端电压 Vbat <em class="edit-hint">✎</em></span>
+              <strong id="val-vbat">3840 mV</strong>
+              <input type="number" id="input-vbat" class="kv-input hidden" step="any" placeholder="mV / V" />
+            </div>
+            <div class="kv" id="kv-vadc" title="CMS80F2639 经 VBG 反推 VDD + 12-bit AN9 32点去极值换算的实测电压">
+              <span>MCU ADC 读数</span>
+              <strong id="val-vadc">-- mV</strong>
+            </div>
+            <div class="kv"><span>当前电流</span><strong id="val-current">0 mA</strong></div>
+            <div class="kv"><span>ETA7014 / Q7</span><strong id="val-q7">关闭</strong></div>
+            <div class="kv"><span>面罩 USB (Plug-DT)</span><strong id="val-lamp-dt">已插入 (0)</strong></div>
+            <div class="kv"><span>VBG 反推 VDD</span><strong id="val-vdd">3155 mV</strong></div>
+          </div>
+          <div class="row gap-sm align-center mt-8">
+            <label class="small-lbl">设定电量</label>
+            <input type="range" id="bat-soc-slider" min="0" max="100" step="1" value="68" />
+            <span class="mono-val" id="bat-soc-val">68%</span>
+            <button class="btn sm" id="btn-apply-soc">应用</button>
+          </div>
+          <div class="row gap-sm align-center mt-6">
+            <label class="small-lbl">板卡离散</label>
+            <select id="sel-hw-profile" class="sim-select" style="flex:1;" title="模拟芯片 VBG 基准离散、分压电阻容差与 12-bit ADC 噪声">
+              <option value="real_sample">实板样机 (3.824V→41%)</option>
+              <option value="random_lot">随机量产板 (±1%离散)</option>
+              <option value="ideal">理想零误差 (理论查表)</option>
+            </select>
+            <button class="btn sm hidden" id="btn-reroll-hw" title="随机抽取一块新的量产板卡">换板</button>
+          </div>
+          <div class="row gap-sm mt-6">
+            <button class="btn sm" id="btn-infinite-bat" style="flex:1;">无限电量</button>
+          </div>
+        </section>
+
+        <!-- 3. 四路 LED PWM 与治疗状态 -->
+        <section class="card">
+          <div class="card-title">
+            <span>四路 LED PWM 与通道状态</span>
+            <span class="mono-val" id="val-led1-mode">LED1: 灭</span>
+          </div>
+          <div class="pwm-list">
+            <div class="pwm-row">
+              <span class="ch-tag ch-590">590 黄</span>
+              <div class="pwm-bar"><div class="pwm-fill fill-590" id="pwm-bar-0"></div></div>
+              <span class="pwm-txt" id="pwm-txt-0">0% · --</span>
+            </div>
+            <div class="pwm-row">
+              <span class="ch-tag ch-630">630 红</span>
+              <div class="pwm-bar"><div class="pwm-fill fill-630" id="pwm-bar-1"></div></div>
+              <span class="pwm-txt" id="pwm-txt-1">0% · --</span>
+            </div>
+            <div class="pwm-row">
+              <span class="ch-tag ch-460">460 蓝</span>
+              <div class="pwm-bar"><div class="pwm-fill fill-460" id="pwm-bar-2"></div></div>
+              <span class="pwm-txt" id="pwm-txt-2">0% · --</span>
+            </div>
+            <div class="pwm-row">
+              <span class="ch-tag ch-940">940 红外</span>
+              <div class="pwm-bar"><div class="pwm-fill fill-940" id="pwm-bar-3"></div></div>
+              <span class="pwm-txt" id="pwm-txt-3">0% · --</span>
+            </div>
+          </div>
+          <div class="aging-info hidden" id="aging-info"></div>
+        </section>
+
+        <!-- 4. Flash 双槽记忆与系统控制 -->
+        <section class="card">
+          <div class="card-title">
+            <span>Flash 双槽记忆 (NVM)</span>
+            <span class="mono-val" id="val-nvm-slot">空</span>
+          </div>
+          <div class="kv-grid">
+            <div class="kv"><span>已存电量</span><strong id="val-nvm-pct">无 (0xFF)</strong></div>
+            <div class="kv"><span>写入序号</span><strong id="val-nvm-seq">0</strong></div>
+          </div>
+          <div class="row gap-sm mt-8">
+            <button class="btn sm danger" id="btn-erase-nvm">清空 Flash (全新机)</button>
+            <button class="btn sm" id="btn-cold-reset">模拟断电冷重启</button>
+          </div>
+        </section>
+
+        <!-- 5. 事件日志 -->
+        <section class="card">
+          <div class="card-title">
+            <span>固件事件日志</span>
+            <button class="btn xs" id="btn-clear-log">清空</button>
+          </div>
+          <div id="event-log" class="event-log"></div>
+        </section>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Three.js (本地同源优先，保障国内直连与离线双击秒开；缺失时自动回退 CDN) -->
+  <script src="src/three.min.js"
+          onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js';"></script>
+  <script src="src/firmware_core.js"></script>
+  <script src="src/tft_renderer.js"></script>
+  <script src="src/scene_3d.js"></script>
+  <script src="src/app.js"></script>
+</body>
+</html>
